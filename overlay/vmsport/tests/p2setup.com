@@ -27,6 +27,13 @@ $ call stmlf [.T2.HTDOCS]index.html "<html><body>lighttpd on OpenVMS</body></htm
 $ call stmlf [.T2.HTDOCS]plain.txt "plain stream-LF text"
 $ call stmlf [.T2.HTDOCS.SUB]a.txt "file a"
 $ call stmlf [.T2.HTDOCS.SUB]b.txt "file b"
+$! a phpBB-like board inside the document root, for PHPBB.CONF's deny rules
+$ if f$search("[.T2.HTDOCS]BOARD.DIR") .eqs. "" then create/directory [.T2.HTDOCS.BOARD]
+$ if f$search("[.T2.HTDOCS.BOARD]FILES.DIR") .eqs. "" then create/directory [.T2.HTDOCS.BOARD.FILES]
+$ call stmlf [.T2.HTDOCS.BOARD]pub.txt "public"
+$ call stmlf [.T2.HTDOCS.BOARD]composer.json "private"
+$ call stmlf [.T2.HTDOCS.BOARD.FILES]f.txt "private"
+$ convert/fdl=[.T2]STMLF.FDL [.VMSPORT.CONF]PHPBB.CONF [.T2]PHPBB.CONF
 $! var.txt: 3 records of 10 bytes; served correctly it is 33 bytes ("0123456789\n" x 3)
 $ if f$search("[.T2.HTDOCS]var.txt") .nes. "" then delete/nolog [.T2.HTDOCS]var.txt;*
 $ open/write f [.T2.HTDOCS]var.txt
@@ -62,10 +69,16 @@ $ write f "server.bind          = """, bind, """"
 $! mod_indexfile, mod_dirlisting and mod_staticfile are appended by lighttpd
 $! after the listed modules; listing mod_staticfile here would put it ahead
 $! of mod_fastcgi (Phase 3), which then never sees .php requests
-$ write f "server.modules       = ( ""mod_access"", ""mod_accesslog"", ""mod_openssl"" )"
+$ write f "server.modules       = ( ""mod_access"", ""mod_rewrite"", ""mod_accesslog"", ""mod_openssl"" )"
 $ write f "index-file.names     = ( ""index.html"" )"
 $ write f "dir-listing.activate = ""enable"""
 $ write f "mimetype.assign      = ( "".html"" => ""text/html"", "".txt"" => ""text/plain"", "".bin"" => ""application/octet-stream"" )"
+$! as PHPBB.CONF's header says for a board below another site's document root
+$ write f "$HTTP[""host""] =~ ""^board\.test(:[0-9]+)?$"" {"
+$ write f "  server.document-root = """, udir, "/htdocs/board"""
+$ write f "  include """, udir, "/phpbb.conf"""
+$ write f "}"
+$ write f "else $HTTP[""url""] =~ ""(?i)^/board"" { url.access-deny = ( """" ) }"
 $ if f$search("[.T2]SERVER.PEM") .nes. ""
 $ then
 $   write f "$SERVER[""socket""] == """, bind, ":18443"" {"

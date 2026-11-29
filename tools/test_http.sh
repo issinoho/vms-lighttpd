@@ -56,6 +56,20 @@ n=$(curl -s -v --max-time 10 "$H/plain.txt" "$H/index.html" 2>&1 | grep -c 'Re-u
 [ "$n" -ge 1 ]; check "keep-alive: second request reuses connection" $?
 [ "$(code -X POST --data x "$H/plain.txt")" != 000 ]; check "POST to a static file answered" $? "code $(code -X POST --data x "$H/plain.txt")"
 
+# --- PHPBB.CONF's deny rules (VMS file names ignore case) -------------------
+B=(--path-as-is -H 'Host: board.test')
+[ "$(code "${B[@]}" "$H/pub.txt")" = 200 ] && [ "$(code "${B[@]}" "$H/PUB.TXT")" = 200 ]; check "board: public file served, any case" $?
+bad=
+for u in files/f.txt FILES/f.txt Files/F.TXT %46iles/f.txt ./FILES/f.txt /FILES/f.txt x/../FILES/f.txt composer.json COMPOSER.JSON; do
+    c=$(code "${B[@]}" "$H/$u"); [ "$c" = 403 ] || bad="$bad $u=$c"
+done
+[ -z "$bad" ]; check "board: private files denied in any case" $? "$bad"
+bad=
+for u in board/files/f.txt BOARD/FILES/f.txt %62oard/composer.json ./Board/files/f.txt board/pub.txt; do
+    c=$(code --path-as-is "$H/$u"); [ "$c" = 403 ] || bad="$bad $u=$c"
+done
+[ -z "$bad" ]; check "board: denied under another Host" $? "$bad"
+
 # --- HTTPS --------------------------------------------------------------
 o=$(curl -sk -o /dev/null -w '%{http_code} %{ssl_verify_result} %{http_version}' --max-time 10 "$S/")
 [ "${o%% *}" = 200 ]; check "HTTPS GET /" $? "$o"

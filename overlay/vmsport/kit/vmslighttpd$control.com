@@ -84,7 +84,31 @@ $ endif
 $ if f$edit(vmslighttpd_php, "UPCASE") .eqs. "YES" then -
      @VMSLIGHTTPD$ROOT:[COM]PHP_POOL STOP 'vmslighttpd_php_count' 'vmslighttpd_php_base' -
         'phpdir' 'vmslighttpd_php_root'
-$ return
+$ if f$edit(vmslighttpd_php, "UPCASE") .nes. "YES" then return
+$! STOP/ID only asks for the deletion: wait (30 s in all) until the pool is gone,
+$! or the START of a RESTART finds some "already running" and leaves it short
+$ pool_i = 0
+$ n = 0
+$pool_wait:
+$ if pool_i .ge. f$integer(vmslighttpd_php_count) then return
+$ pool_name = "LTPHP_" + f$string(f$integer(vmslighttpd_php_base) + pool_i)
+$ ctx = ""
+$ x = f$context("PROCESS", ctx, "PRCNAM", pool_name, "EQL")
+$ pid = f$pid(ctx)
+$ if pid .nes. "" then x = f$context("PROCESS", ctx, "CANCEL")
+$ if pid .eqs. ""
+$ then
+$   pool_i = pool_i + 1
+$   goto pool_wait
+$ endif
+$ n = n + 1
+$ if n .gt. 30
+$ then
+$   say "VMSLIGHTTPD: ", pool_name, " (", pid, ") still there after 30 s"
+$   return
+$ endif
+$ wait 00:00:01
+$ goto pool_wait
 $!
 $status:
 $ gosub find_server

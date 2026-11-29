@@ -66,6 +66,14 @@ Notes for OpenVMS
   "Address already in use".
 - Configuration paths are UNIX form (/DEVICE/DIR/file).  Includes must be
   absolute (use var.data + "/conf/...", as the template does).
+- VMS file names ignore case and lighttpd's URL patterns do not: a rule that
+  protects files must start with (?i), as in $HTTP["url"] =~ "(?i)^/private",
+  or a request for /PRIVATE/ gets past it.  PHPBB.CONF of the kits before
+  V1.4-85E7 lacked it.  CONFIGURE keeps your copy of PHPBB.CONF in the data
+  directory's CONF, so after an upgrade compare it with
+  VMSLIGHTTPD$ROOT:[CONF]PHPBB.CONF and RESTART.  A virtual host's rules also
+  do not protect its directory from other Host names if that directory is
+  inside the default document root (PHPBB.CONF shows the extra rule).
 - Web content should be Stream_LF (files copied with sftp/FTP, or unzipped,
   are).  Other record formats (variable, fixed, VFC, made by EDT, DCL CREATE,
   COPY from older systems) are sent by their converted bytes, up to 32 MB, with

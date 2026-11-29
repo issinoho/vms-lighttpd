@@ -64,7 +64,8 @@ def sid():
 # --- anonymous ----------------------------------------------------------------
 s, h, t = get("/")
 check("board index", s == 200 and "Index page" in h, f"{t:.2f}s")
-for p in ("/config.php", "/cache/", "/store/", "/files/", "/includes/functions.php", "/vendor/autoload.php"):
+for p in ("/config.php", "/cache/", "/store/", "/files/", "/includes/functions.php", "/vendor/autoload.php",
+          "/CONFIG.PHP", "/Cache/", "/STORE/", "/%46iles/", "/COMPOSER.JSON"):  # VMS names ignore case
     try:
         get(p); code = 200
     except urllib.error.HTTPError as e:
