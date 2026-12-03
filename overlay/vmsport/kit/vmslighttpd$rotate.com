@@ -4,7 +4,8 @@ $! Usage:
 $!   @VMSLIGHTTPD$ROOT:[COM]VMSLIGHTTPD$ROTATE SCHEDULE   queue the job for the
 $!                        next vmslighttpd_rotate_time unless it is queued
 $!                        already (VMSLIGHTTPD$BOOT does this at each START)
-$!   As the batch job (no parameter): it queues its next run first, so that a
+$!   As the batch job (no parameter, run by the stub [.LOGS]VMSLIGHTTPD_ROTATE_JOB.COM
+$!                        that SCHEDULE writes): it queues its next run first, so that a
 $!   failed rotation does not end the schedule, then runs
 $!   VMSLIGHTTPD$CONTROL ROTATE.
 $!
@@ -44,10 +45,27 @@ $!
 $! queue the next run, unless a VMSLIGHTTPD_ROTATE job (other than this one)
 $! is queued already.  DISPLAY_JOB without ALL_JOBS returns only the caller's
 $! own jobs, so every queue is looked at, generic ones included.
+$! The job runs a stub in the LOGS directory, not this procedure: a queued
+$! job holds its file by file ID, and a kit install replaces this file, after
+$! which a job queued on it fails ("Error opening primary input file") before
+$! it can requeue, and the schedule ends (x86, 29-Nov-2026).  No install
+$! touches the stub, and it runs this procedure by name, so the newest
+$! version.  A queued job on any other file (from an older kit) is replaced.
 $schedule:
+$ stub = logs + "VMSLIGHTTPD_ROTATE_JOB.COM"
+$ if f$search(stub) .nes. "" then goto have_stub
+$ open/write/error=no_stub sf 'stub'
+$ write sf "$! VMSLIGHTTPD_ROTATE_JOB.COM - written by VMSLIGHTTPD$ROTATE SCHEDULE: the"
+$ write sf "$! file the daily VMSLIGHTTPD_ROTATE job runs (DECISIONS D16).  Keep it."
+$ write sf "$ @VMSLIGHTTPD$ROOT:[COM]VMSLIGHTTPD$ROTATE.COM"
+$ close sf
+$ if f$edit(f$getjpi("", "USERNAME"), "TRIM") .nes. f$edit(vmslighttpd_account, "UPCASE") then -
+     set file/owner='vmslighttpd_account' 'stub'
+$have_stub:
 $ self = 0
 $ if f$mode() .eqs. "BATCH" then self = f$getqui("DISPLAY_JOB", "ENTRY_NUMBER", , "THIS_JOB")
 $ found = 0
+$ stale = ""
 $ x = f$getqui("CANCEL_OPERATION")
 $q_loop:
 $ q = f$getqui("DISPLAY_QUEUE", "QUEUE_NAME", "*", "WILDCARD")
@@ -56,14 +74,26 @@ $j_loop:
 $ j = f$getqui("DISPLAY_JOB", "JOB_NAME", , "")
 $ if j .eqs. "" then goto q_loop
 $ e = f$getqui("DISPLAY_JOB", "ENTRY_NUMBER", , "FREEZE_CONTEXT")
-$ if j .eqs. jobname .and. e .ne. self
+$ if j .nes. jobname .or. e .eq. self then goto j_loop
+$ spec = f$getqui("DISPLAY_FILE", "FILE_SPECIFICATION", , "")
+$ if f$parse(spec, , , "NAME", "SYNTAX_ONLY") .nes. "VMSLIGHTTPD_ROTATE_JOB"
 $ then
-$   found = e
-$   x = f$getqui("CANCEL_OPERATION")
-$   goto q_done
+$   stale = stale + "," + f$string(e)
+$   goto j_loop
 $ endif
-$ goto j_loop
+$ found = e
+$ x = f$getqui("CANCEL_OPERATION")
 $q_done:
+$ i = 1
+$stale_loop:
+$ e = f$element(i, ",", stale)
+$ if e .eqs. "," .or. e .eqs. "" then goto stale_done
+$ i = i + 1
+$ delete/entry='e'
+$ if $status then say "VMSLIGHTTPD$ROTATE: replaced queued entry ", e, " (it ran ", -
+     "VMSLIGHTTPD$ROTATE.COM itself, which a kit install replaces)"
+$ goto stale_loop
+$stale_done:
 $ if found .ne. 0
 $ then
 $   say "VMSLIGHTTPD$ROTATE: already queued (entry ", found, ")"
@@ -84,7 +114,10 @@ $ user = ""
 $ if f$edit(f$getjpi("", "USERNAME"), "TRIM") .nes. f$edit(vmslighttpd_account, "UPCASE") then -
      user = "/USER=" + vmslighttpd_account
 $ submit 'user' /noprint/name='jobname'/queue='queue'/after="''after'" -
-      /log_file='logs'ROTATE.LOG VMSLIGHTTPD$ROOT:[COM]VMSLIGHTTPD$ROTATE.COM
+      /log_file='logs'ROTATE.LOG 'stub'
 $ if .not. $status then exit $status
 $ say "VMSLIGHTTPD$ROTATE: next rotation ", f$cvtime(after, "ABSOLUTE"), " on ", queue
 $ return
+$no_stub:
+$ say "VMSLIGHTTPD$ROTATE: cannot write ", stub, "; no rotation queued"
+$ exit 1

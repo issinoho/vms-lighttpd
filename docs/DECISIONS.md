@@ -329,6 +329,19 @@ rotated since 2026-10-08 and had grown to 203,765 blocks (~100 MB).
   inside lighttpd (it has no rotation; upstream relies on logrotate and SIGHUP, which is what
   ROTATE does); rotating by size (needs a polling job); weekly (files 7x larger).
 
+- **The job runs a stub, not the kit's procedure** (2026-12-03): a queued job holds its
+  command file by file ID, so the vms7 install on x86 (29-Nov-2026 09:14) left the job queued
+  for that night pointing at a deleted `VMSLIGHTTPD$ROTATE.COM;1`. A RESTART after the install
+  found that job and queued nothing ("already queued"); at 00:05 it failed (`Error opening
+  primary input file SYS$INPUT`, `File not found`) before it could requeue, and the logs went
+  unrotated until a reboot on 3-Dec (`access.log;7`, 59,974 blocks). SCHEDULE now writes
+  `[.LOGS]VMSLIGHTTPD_ROTATE_JOB.COM`, which only runs `@VMSLIGHTTPD$ROOT:[COM]VMSLIGHTTPD$ROTATE`
+  by name, and queues that; no install touches it. A queued `VMSLIGHTTPD_ROTATE` on any other
+  file (from an older kit) is deleted and replaced. Tested on x86 against test jobs: an old-style
+  job replaced by a stub job; a second SCHEDULE says "already queued". Checking the queued file's
+  ID instead was rejected: a reinstall makes a new `;1` under the same name, which a lookup by
+  name cannot tell from the old one.
+
 ## D17. No writev() on VMS: lighttpd writes each chunk with write()
 
 **Status:** approved by the user (2026-11-20), for vms5.
